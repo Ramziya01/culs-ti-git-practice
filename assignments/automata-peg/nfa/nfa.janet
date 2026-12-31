@@ -7,29 +7,158 @@
 
 (import ../dfa/dfa)
 
+
+# Find all states reachable through epsilon transitions.
+(defn- epsilon-closure [nfa states]
+  (def reached @{})
+
+  (each state states
+    (put reached state true))
+
+  (var changed true)
+
+  (while changed
+    (set changed false)
+
+    (each state (nfa :states)
+      (when (get reached state)
+        (each next-state
+          (get (nfa :transitions) [state :eps] [])
+          (unless (get reached next-state)
+            (put reached next-state true)
+            (set changed true))))))
+
+  (def result @[])
+
+  (each state (nfa :states)
+    (when (get reached state)
+      (array/push result state)))
+
+  (tuple/slice result))
+
+
+# Find reachable states after reading one symbol.
+(defn- move [nfa states byte]
+  (def result @[])
+
+  (each state states
+    (each next-state
+      (get (nfa :transitions) [state byte] [])
+      (array/push result next-state)))
+
+  (epsilon-closure nfa result))
+
+
+# Check whether a subset contains an accepting state.
+(defn- final-subset? [nfa states]
+  (var accepted false)
+
+  (each state states
+    (when (index-of state (nfa :final))
+      (set accepted true)))
+
+  accepted)
+
+
 (defn nfa-accepts?
-  ```
-  True when `nfa` accepts the string `input`, false otherwise. Track the
-  set of states the NFA can be in. A byte outside the alphabet rejects.
-  ```
+  "True when nfa accepts input, false otherwise."
   [nfa input]
-  (error "TODO: nfa-accepts?"))
+
+  (var states (epsilon-closure nfa [(nfa :start)]))
+  (var valid true)
+
+  (each byte input
+    (unless (index-of byte (nfa :alphabet))
+      (set valid false)
+      (break))
+
+    (set states (move nfa states byte)))
+
+  (and valid (final-subset? nfa states)))
+
 
 (defn nfa->dfa
-  ```
-  The DFA that the subset construction builds from `nfa`: one state for
-  each subset of NFA states reachable from the start, and no others.
-  ```
+  "Convert an NFA to a DFA using subset construction."
   [nfa]
-  (error "TODO: nfa->dfa"))
 
-# Words whose third symbol from the end is `a`, over {a, b}. The 4-state
-# NFA from the spec: q0 loops on a and b, guesses the `a`, counts two more.
-(def third-from-end-a nil) # TODO
+  (def start (epsilon-closure nfa [(nfa :start)]))
+  (def states @[start])
+  (def finals @[])
+  (def transitions @{})
 
-# Words that end with `ab`, over {a, b}. The 3-state NFA from the spec.
-(def ends-with-ab-nfa nil) # TODO
+  (var i 0)
 
-# Bonus: ε-NFAs for a*b* and for a+ | b+, over {a, b}.
-(def a-star-b-star nil) # TODO (bonus)
-(def a-plus-or-b-plus nil) # TODO (bonus)
+  (while (< i (length states))
+    (def current (get states i))
+
+    (when (final-subset? nfa current)
+      (array/push finals current))
+
+    (each byte (nfa :alphabet)
+      (def next-state (move nfa current byte))
+
+      (unless (index-of next-state states)
+        (array/push states next-state))
+
+      (put transitions [current byte] next-state))
+
+    (++ i))
+
+  {:states states
+   :alphabet (nfa :alphabet)
+   :start start
+   :final finals
+   :transitions transitions})
+
+
+# Third symbol from the end is a.
+(def third-from-end-a
+  {:states [:q0 :q1 :q2 :q3]
+   :alphabet "ab"
+   :start :q0
+   :final [:q3]
+   :transitions
+   {[:q0 (chr "a")] [:q0 :q1]
+    [:q0 (chr "b")] [:q0]
+    [:q1 (chr "a")] [:q2]
+    [:q1 (chr "b")] [:q2]
+    [:q2 (chr "a")] [:q3]
+    [:q2 (chr "b")] [:q3]}})
+
+
+# Words ending with ab.
+(def ends-with-ab-nfa
+  {:states [:q0 :q1 :q2]
+   :alphabet "ab"
+   :start :q0
+   :final [:q2]
+   :transitions
+   {[:q0 (chr "a")] [:q0 :q1]
+    [:q0 (chr "b")] [:q0]
+    [:q1 (chr "b")] [:q2]}})
+
+
+# Bonus: a*b*
+(def a-star-b-star
+  {:states [:q0 :q1]
+   :alphabet "ab"
+   :start :q0
+   :final [:q1]
+   :transitions
+   {[:q0 (chr "a")] [:q0]
+    [:q0 :eps] [:q1]
+    [:q1 (chr "b")] [:q1]}})
+
+
+# Bonus: a+ | b+
+(def a-plus-or-b-plus
+  {:states [:q0 :q1 :q2 :q3 :q4]
+   :alphabet "ab"
+   :start :q0
+   :final [:q3 :q4]
+   :transitions
+   {[:q0 :eps] [:q1 :q2]
+    [:q1 (chr "a")] [:q3]
+    [:q2 (chr "b")] [:q4]
+    [:q3 (chr "a")] [:q3]
+    [:q4 (chr "b")] [:q4]}})
