@@ -1,5 +1,6 @@
 # Git practice
 
+
 EIEC4E / INFOAN1 · Theoretical Informatics · Seminar after Lecture 6
 
 The practice repository for the seminar checkpoint in the [lecture deck](https://github.com/pepe/present-star/blob/master/presentations/Theoretical-Informatics.md).
